@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Sussurros na Escuridão (DEMO/AUMENTE O VOLUME PARA OUVIR OS SUSSURROS!)</title>
+    <style>
+        body { background-color: #050505; color: #eee; font-family: 'Courier New', monospace; margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        #jogo-container { position: relative; width: 850px; height: 580px; border: 3px solid #600; background-color: #111; background-size: cover; background-position: center; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; box-shadow: 0 0 50px #000; }
+        
+        /* TELA DE INÍCIO */
+        #tela-inicio { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 999; }
+        #titulo-jogo { font-size: 3.5rem; color: #800; text-shadow: 0 0 20px #f00; margin-bottom: 40px; text-align: center; pointer-events: none; }
+        #botao-jogar { padding: 25px 70px; font-size: 2.5rem; background: #600; color: white; border: 4px solid #f00; cursor: pointer !important; transition: 0.3s; animation: pulsar 1.5s infinite; font-weight: bold; position: relative; z-index: 1000; }
+        @keyframes pulsar { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+        /* JUMPSCARE */
+        #jumpscare-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-size: cover; background-position: center; z-index: 50; display: none; pointer-events: none; }
+        .animar-susto { display: block !important; animation: susto 0.15s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes susto { 0% { transform: scale(0.5); opacity: 0; } 50% { transform: scale(1.8); opacity: 1; } 100% { transform: scale(1.5); opacity: 1; } }
+
+        /* INTERFACE */
+        #interface { position: relative; z-index: 100; background: rgba(0, 0, 0, 0.92); border-top: 4px solid #800; padding: 25px; min-height: 200px; box-sizing: border-box; }
+        #caixa-texto { font-size: 1.05rem; margin-bottom: 20px; line-height: 1.4; }
+        .area-botoes { display: flex; gap: 10px; flex-wrap: wrap; }
+        button { background: #200; color: #eee; border: 1px solid #800; padding: 8px 15px; cursor: pointer; font-family: 'Courier New', monospace; font-weight: bold; transition: 0.2s; font-size: 0.9rem; }
+        button:hover { background: #800; border-color: #f00; }
+        #sprite-modelo { position: absolute; bottom: 180px; left: 50%; transform: translateX(-50%); height: 400px; z-index: 1; display: none; }
+        .destaque-vermelho { color: #f00; font-weight: bold; text-transform: uppercase; }
+    </style>
+</head>
+<body>
+
+    <div id="jogo-container">
+        <div id="tela-inicio">
+            <h1 id="titulo-jogo">SUSSURROS NA<br>ESCURIDÃO</h1>
+            <button id="botao-jogar" onclick="event.stopPropagation(); iniciarJogo();">JOGAR</button>
+        </div>
+
+        <audio id="som-grito" preload="auto">
+            <source src="IMAGENS/grito.mp3" type="audio/mpeg">
+        </audio>
+
+        <div id="jumpscare-overlay"></div>
+        <img id="sprite-modelo" src="" alt="Personagem">
+
+        <div id="interface">
+            <div id="caixa-texto">...</div>
+            <div id="area-botoes" class="area-botoes"></div>
+        </div>
+    </div>
+
+    <script>
+        const PATH = "IMAGENS/"; 
+        const IMG_JUMPSCARE = PATH + "jumpscare.jpg";
+
+        const sustoOverlay = document.getElementById('jumpscare-overlay');
+        const imgModelo = document.getElementById('sprite-modelo');
+        const txtDialogo = document.getElementById('caixa-texto');
+        const areaBotoes = document.getElementById('area-botoes');
+        const somGrito = document.getElementById('som-grito');
+        const tela = document.getElementById('jogo-container');
+
+        const cenas = {
+            inicio: { 
+                fundo: PATH + "floresta.jpg", modelo: null, 
+                texto: "Você está em uma trilha com seus amigos, está de noite e você acaba se distraindo com algo no chão, de repente você está sozinho, seus amigos sumiram, você não escuta nem a voz deles mais, sua lanterna ilumina uma pequena cabada no canto da floresta e você decide ir até ela já que está frio e você está quase morrendo congelado.", 
+                escolhas: [{ t: "ENTRO NA CABANA", destino: "entrada" }] 
+            },
+            entrada: { 
+                fundo: PATH + "casa_dentro.jpg", modelo: PATH + "modelo_normal.png", 
+                texto: "Um jovem te recebe com um sorriso que te deixa desconfortável. 'Você parece estar congelando... entre logo. Eu estava te esperando há muito tempo..'", 
+                escolhas: [{ t: "me... esperando?...", destino: "conversa_1" }] 
+            },
+            conversa_1: { 
+                fundo: PATH + "casa_dentro.jpg", modelo: PATH + "modelo_feliz.png", 
+                texto: "'Ele sorri. 'A floresta me contou sobre você então deixei tudo pronto... especialmente para você...'", 
+                escolhas: [
+                    { t: "Você conversa... com a floresta?", destino: "conversa_floresta" },
+                    { t: "Tento ir embora", destino: "conversa_fugir" }
+                ] 
+            },
+            conversa_floresta: {
+                fundo: PATH + "casa_dentro.jpg", modelo: PATH + "modelo_normal.png", 
+                texto: "'Se eu converso? Sim, mas árvores não falam muito, e as outras pessoas... elas não duraram tanto. Você não é igual aos outros, é?'",
+                escolhas: [{ t: "O que aconteceu com os outros? (Me afasto da porta)", destino: "bloqueio" }]
+            },
+            conversa_fugir: { 
+                fundo: PATH + "casa_dentro.jpg", modelo: PATH + "modelo_triste.png", 
+                texto: "'Mas a noite mal começou. Por que todos têm tanta pressa de me deixar? Vai fazer igual aos outros?'", 
+                escolhas: [{ t: "Insisto em sair", destino: "conversa_floresta" }] 
+            },
+            bloqueio: {
+                fundo: PATH + "casa_dentro.jpg", modelo: PATH + "modelo_bravo.png", 
+                texto: "Ele bloqueia a porta. 'ELAS TENTARAM SAIR! Assim como você está fazendo agora! MAS VOCÊ NUNCA VAI ME DEIXAR!'",
+                escolhas: [
+                    { t: "Peço perdão com medo (Ficar)", destino: "final_preso" },
+                    { t: "PULAR PELA JANELA QUEBRADA!", destino: "perseguicao" }
+                ]
+            },
+            final_preso: { 
+                fundo: PATH + "casa_dentro.jpg", modelo: PATH + "modelo_feliz.png", 
+                texto: "Você aceita seu destino. Ele sorri gentilmente enquanto tranca a última fechadura te trancando para sempre na escuridão.", 
+                escolhas: [{ t: "Você ficou preso para sempre, boa sorte na próxima, reiniciar o jogo", destino: "inicio" }] 
+            },
+            perseguicao: { 
+                fundo: PATH + "floresta.jpg", modelo: PATH + "modelo_bravo.png", 
+                texto: "<span class='destaque-vermelho'>CORRA!</span> Você ouve os passos pesados dele quebrando os galhos logo atrás de você chegando cada vez mais perto!", 
+                escolhas: [
+                    { t: "Se esconder no pântano se camuflando entre as folhas", destino: "morte" },
+                    { t: "Correr até a estrada deserta e tentar a sorte", destino: "vitoria" }
+                ] 
+            },
+            morte: { 
+                fundo: PATH + "floresta.jpg", modelo: PATH + "modelo_bravo.png", 
+                texto: "<span class='destaque-vermelho'>ELE TE PEGOU E TE TRANCOU NA CABANA PARA SEMPRE, VOCÊ MORREU DE HIPOTERMIA E ESQUISOFRÊNICO DENTRO DA CASA, SEU CORPO FOI ACHADO NO DIA SEGUINTE PENDURADO NA PAREDE COM ESTACAS DE MADEIRA FINCADAS EM SUAS MÃOS E PÉS...</span>", 
+                jumpscare: true, 
+                escolhas: [{ t: "Tente novamente! Mais sorte na próxima!", destino: "inicio" }] 
+            },
+            vitoria: { 
+                fundo: PATH + "floresta.jpg", modelo: null, 
+                texto: "Você alcançou a estrada e avistou um farol um motorista te deu carona e você agradeceu a ele por te salvar, mas quando olhou para o rosto dele...", 
+                escolhas: [{ t: "Só no próximo capítulo! Obrigado por jogar!", destino: "inicio" }] 
+            }
+        };
+
+        function iniciarJogo() {
+            document.getElementById('tela-inicio').style.display = 'none';
+            carregar('inicio');
+        }
+
+        function carregar(nome) {
+            const c = cenas[nome];
+            if (!c) return;
+
+            sustoOverlay.classList.remove('animar-susto');
+            sustoOverlay.style.display = 'none';
+            somGrito.pause(); 
+            somGrito.currentTime = 0;
+
+            tela.style.backgroundImage = `url('${c.fundo}')`;
+            if (c.modelo) { imgModelo.src = c.modelo; imgModelo.style.display = 'block'; } else { imgModelo.style.display = 'none'; }
+
+            if (c.jumpscare) {
+                sustoOverlay.style.backgroundImage = `url('${IMG_JUMPSCARE}')`;
+                sustoOverlay.classList.add('animar-susto');
+                somGrito.play().catch(e => console.log("Audio play blocked"));
+                setTimeout(() => {
+                    sustoOverlay.style.display = 'none';
+                    sustoOverlay.classList.remove('animar-susto');
+                }, 1500);
+            }
+
+            txtDialogo.innerHTML = c.texto;
+            areaBotoes.innerHTML = "";
+            c.escolhas.forEach(op => {
+                const btn = document.createElement('button');
+                btn.innerText = op.t;
+                btn.onclick = () => carregar(op.destino);
+                areaBotoes.appendChild(btn);
+            });
+        }
+    </script>
+</body>
+</html>
